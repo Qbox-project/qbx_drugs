@@ -246,7 +246,7 @@ lib.addCommand('newdealer', {
 end)
 
 lib.addCommand('deletedealer', {
-    help = locale('info.newdealer_command_desc'),
+    help = locale('info.deletedealer_command_desc'),
     params = {
         {
             name = 'name',
@@ -273,15 +273,14 @@ lib.addCommand('dealers', {
     help = 'To see the list of dealers',
     restricted = 'group.admin'
 }, function(source)
-    local dealersText = ''
+    local dealersText = locale('info.list_dealers_title')
     if sharedConfig.dealers ~= nil and next(sharedConfig.dealers) ~= nil then
         for _, v in pairs(sharedConfig.dealers) do
-            dealersText = dealersText .. locale('info.list_dealers_name_prefix') .. v.name .. '<br>'
+            dealersText = dealersText .. '\n' .. locale('info.list_dealers_name_prefix') .. v.name
         end
         TriggerClientEvent('chat:addMessage', source, {
-            color = { 0, 0, 255 },
-            template = "<div class='chat-message advert'><div class='chat-message-body'><strong>' .. locale('info.list_dealers_title') .. '</strong><br><br> ' .. dealersText .. '</div></div>",
-            args = {}
+            multiline = true,
+            args = { dealersText }
         })
     else
         exports.qbx_core:Notify(source, locale('error.no_dealers'), 'error')
