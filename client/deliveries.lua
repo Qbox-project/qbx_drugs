@@ -46,12 +46,27 @@ local function openDealerShop()
     TriggerServerEvent('inventory:server:OpenInventory', 'shop', 'Dealer_'..sharedConfig.dealers[currentDealer].name, repItems)
 end
 
+local function playKnockSound()
+    if GetResourceState('interact-sound') == 'started' then
+        TriggerServerEvent('InteractSound_SV:PlayOnSource', 'knock_door', 0.2)
+        return
+    end
+
+    CreateThread(function()
+        Wait(900)
+        for _ = 1, 4 do
+            PlaySoundFromEntity(-1, 'Door_Knock_Normal', cache.ped, 'dlc_btl_deliver_goods_sounds', false, 0)
+            Wait(280)
+        end
+    end)
+end
+
 local function knockDoorAnim(home)
     local knockAnimLib = 'timetable@jimmy@doorknock@'
     local knockAnim = 'knockdoor_idle'
 
     if home then
-        TriggerServerEvent('InteractSound_SV:PlayOnSource', 'knock_door', 0.2)
+        playKnockSound()
         Wait(100)
         lib.playAnim(cache.ped, knockAnimLib, knockAnim, 3.0, 3.0, -1, 1, 0, false, false, false )
         Wait(3500)
@@ -69,7 +84,7 @@ local function knockDoorAnim(home)
         lib.showTextUI(locale('info.other_dealers_button'), { position = 'left-center' })
         AwaitingInput()
     else
-        TriggerServerEvent('InteractSound_SV:PlayOnSource', 'knock_door', 0.2)
+        playKnockSound()
         Wait(100)
         lib.playAnim(cache.ped, knockAnimLib, knockAnim, 3.0, 3.0, -1, 1, 0, false, false, false )
         Wait(3500)
