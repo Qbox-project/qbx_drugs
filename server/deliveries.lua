@@ -330,6 +330,10 @@ CreateThread(function()
     TriggerClientEvent('qb-drugs:client:RefreshDealers', -1, sharedConfig.dealers)
 end)
 
+AddEventHandler('QBCore:Server:OnPlayerUnload', function(source)
+    activeDeliveries[source] = nil
+end)
+
 AddEventHandler('playerDropped', function()
     activeDeliveries[source] = nil
     policeAlertCooldowns[source] = nil
