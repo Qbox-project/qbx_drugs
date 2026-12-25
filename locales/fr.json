@@ -30,6 +30,7 @@
         "suspicious_situation": "Situation suspicieuse",
         "possible_drug_dealing": "Potentiel deal de drogue",
         "drug_offer": "[E] %sx %s pour $%s? / [G] Refuser l'offre",
+        "decline_offer": "Refuser l'offre",
         "target_drug_offer": "Vendre %sx %s Pour $%s?",
         "search_ped": "Fouiller",
         "pick_up_button": "[E] Prendre",
