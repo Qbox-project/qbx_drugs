@@ -81,20 +81,11 @@ local function isDealerHome()
     return hours >= min and hours <= max
 end
 
----@todo Move to ox_inventory Shop
 local function openDealerShop()
     getClosestDealer()
     if not currentDealer then return end
-    local repItems = {}
-    repItems.label = sharedConfig.dealers[currentDealer].name
-    repItems.items = {}
-    repItems.slots = 30
-    for k, _ in pairs(sharedConfig.dealers[currentDealer].products) do
-        if QBX.PlayerData.metadata.dealerrep >= sharedConfig.dealers[currentDealer].products[k].minrep then
-            repItems.items[k] = sharedConfig.dealers[currentDealer].products[k]
-        end
-    end
-    TriggerServerEvent('inventory:server:OpenInventory', 'shop', 'Dealer_'..sharedConfig.dealers[currentDealer].name, repItems)
+    local shopType = lib.callback.await('qb-drugs:server:registerShop', false, currentDealer)
+    if shopType then exports.ox_inventory:openInventory('shop', { type = shopType }) end
 end
 
 local function playKnockSound()
@@ -285,14 +276,6 @@ end
 RegisterNetEvent('qb-drugs:client:RefreshDealers', function(DealerData)
     sharedConfig.dealers = DealerData
     InitZones()
-end)
-
-RegisterNetEvent('qb-drugs:client:updateDealerItems', function(itemData, amount)
-    TriggerServerEvent('qb-drugs:server:updateDealerItems', itemData, amount, currentDealer)
-end)
-
-RegisterNetEvent('qb-drugs:client:setDealerItems', function(itemData, amount, dealer)
-    sharedConfig.dealers[dealer].products[itemData.slot].amount = sharedConfig.dealers[dealer].products[itemData.slot].amount - amount
 end)
 
 RegisterNetEvent('qb-drugs:client:setLocation', function()

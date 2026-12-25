@@ -2,6 +2,7 @@ local config = require 'config.server'
 local sharedConfig = require 'config.shared'
 local activeDeliveries = {}
 local policeAlertCooldowns = {}
+local openShops = {}
 
 ---@param source number
 ---@param coords vector3
@@ -56,22 +57,35 @@ RegisterNetEvent('qb-drugs:server:randomPoliceAlert', function()
     end
 end)
 
-RegisterNetEvent('qb-drugs:server:updateDealerItems', function(itemData, amount, dealer)
-    local src = source
-    local player = exports.qbx_core:GetPlayer(src)
-    if not player or type(itemData) ~= 'table' or type(itemData.slot) ~= 'number'
-        or itemData.slot % 1 ~= 0 or type(amount) ~= 'number' or amount % 1 ~= 0
-        or amount < 1 or amount > 100 or not isNearDealer(src, dealer) then return end
+---@param source number
+---@return string
+local function getShopType(source)
+    return ('drugdealer_%s_shop'):format(source)
+end
+
+lib.callback.register('qb-drugs:server:registerShop', function(source, dealer)
+    local player = exports.qbx_core:GetPlayer(source)
+    if not player or not isNearDealer(source, dealer) then return end
 
     local dealerData = sharedConfig.dealers[dealer]
-    local product = dealerData.products[itemData.slot]
-    if not product or itemData.name ~= product.name or player.PlayerData.metadata.dealerrep < product.minrep
-        or product.amount < amount then
-        return exports.qbx_core:Notify(src, locale('error.item_unavailable'), 'error')
+    local inventory, products = {}, {}
+    for _, product in pairs(dealerData.products) do
+        local item = exports.ox_inventory:Items(product.name)
+        if item and player.PlayerData.metadata.dealerrep >= product.minrep then
+            inventory[#inventory + 1] = {
+                name = item.name,
+                price = product.price,
+                count = product.amount,
+                metadata = product.info and next(product.info) and product.info or nil,
+            }
+            products[item.name] = product
+        end
     end
 
-    product.amount = product.amount - amount
-    TriggerClientEvent('qb-drugs:client:setDealerItems', -1, {name = product.name, slot = itemData.slot}, amount, dealer)
+    local shopType = getShopType(source)
+    exports.ox_inventory:RegisterShop(shopType, { name = dealerData.name, inventory = inventory })
+    openShops[source] = { dealer = dealer, products = products }
+    return shopType
 end)
 
 lib.callback.register('qb-drugs:server:requestDelivery', function(source, dealer)
@@ -340,9 +354,25 @@ end)
 
 AddEventHandler('QBCore:Server:OnPlayerUnload', function(source)
     activeDeliveries[source] = nil
+    openShops[source] = nil
 end)
 
 AddEventHandler('playerDropped', function()
     activeDeliveries[source] = nil
     policeAlertCooldowns[source] = nil
+    openShops[source] = nil
 end)
+
+exports.ox_inventory:registerHook('buyItem', function(payload)
+    local shop = openShops[payload.source]
+    local product = shop and shop.products[payload.itemName]
+    if not product or payload.shopType ~= getShopType(payload.source) or not isNearDealer(payload.source, shop.dealer) then return false end
+
+    if product.amount < payload.count then
+        exports.qbx_core:Notify(payload.source, locale('error.item_unavailable'), 'error')
+        return false
+    end
+    product.amount -= payload.count
+end, {
+    inventoryFilter = { '^drugdealer_%d+_shop$' }
+})
