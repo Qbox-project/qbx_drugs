@@ -354,21 +354,23 @@ RegisterNetEvent('qb-drugs:client:setLocation', function()
 end)
 
 RegisterNetEvent('qb-drugs:client:sendDeliveryMail', function(type, deliveryData)
+    local dealer = sharedConfig.dealers[deliveryData.dealer]
+    local dealerName = dealer and dealer.name or deliveryData.dealer
     if type == 'perfect' then
         TriggerServerEvent('qb-phone:server:sendNewMail', {
-            sender = sharedConfig.dealers[deliveryData.dealer].name,
+            sender = dealerName,
             subject = 'Delivery',
-            message = locale('info.perfect_delivery', sharedConfig.dealers[deliveryData.dealer].name)
+            message = locale('info.perfect_delivery', dealerName)
         })
     elseif type == 'bad' then
         TriggerServerEvent('qb-phone:server:sendNewMail', {
-            sender = sharedConfig.dealers[deliveryData.dealer].name,
+            sender = dealerName,
             subject = 'Delivery',
             message = locale('info.bad_delivery')
         })
     elseif type == 'late' then
         TriggerServerEvent('qb-phone:server:sendNewMail', {
-            sender = sharedConfig.dealers[deliveryData.dealer].name,
+            sender = dealerName,
             subject = 'Delivery',
             message = locale('info.late_delivery')
         })
