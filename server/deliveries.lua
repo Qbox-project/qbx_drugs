@@ -22,6 +22,17 @@ local function isNearDealer(source, dealer)
     return dealerData ~= nil and isPlayerNear(source, dealerData.coords, 4.0)
 end
 
+local function giveMarkedBills(source, worth)
+    local metadata = {
+        worth = worth,
+        description = 'Value: ' .. worth,
+    }
+    local success, reason = exports.ox_inventory:AddItem(source, 'markedbills', 1, metadata)
+    if success or reason ~= 'inventory_full' then return end
+
+    exports.ox_inventory:CustomDrop('Drugs', {{'markedbills', 1, metadata}}, GetEntityCoords(GetPlayerPed(source)))
+end
+
 exports('GetDealers', function()
     return sharedConfig.dealers
 end)
@@ -175,10 +186,7 @@ RegisterNetEvent('qb-drugs:server:successDelivery', function()
     payout = math.floor(payout)
 
     if config.useMarkedBills then
-        exports.ox_inventory:AddItem(src, 'markedbills', 1, {
-            worth = payout,
-            description = 'Value: ' .. payout,
-        })
+        giveMarkedBills(src, payout)
     else
         player.Functions.AddMoney('cash', payout, onTime and 'drug-delivery' or 'delivery-drugs-too-late')
     end
