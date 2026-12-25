@@ -31,11 +31,27 @@ local function loadDealers()
     InitZones()
 end
 
+local function clearDelivery()
+    local hasZone = activeDelivery ~= nil
+    activeDelivery = nil
+    waitingDelivery = nil
+    deliveryTimeout = 0
+    if not hasZone then return end
+
+    if config.useTarget then
+        exports.ox_target:removeZone('drugDeliveryZone')
+    else
+        drugDeliveryZone:remove()
+        lib.hideTextUI()
+    end
+end
+
 AddStateBagChangeHandler('isLoggedIn', ('player:%s'):format(cache.serverId), function(_, _, value)
     if value then
         loadDealers()
     else
         removeDealerZones()
+        clearDelivery()
     end
 end)
 
@@ -121,6 +137,7 @@ local function requestDelivery()
 
         exports.qbx_core:Notify(locale('info.sending_delivery_email'), 'success')
         SetTimeout(2000, function()
+            if not waitingDelivery then return end
             TriggerServerEvent('qb-phone:server:sendNewMail', {
                 sender = dealerName,
                 subject = 'Delivery Location',
@@ -166,15 +183,7 @@ local function deliverStuff()
     end
     if not activeDelivery then return end
     TriggerServerEvent('qb-drugs:server:successDelivery')
-    activeDelivery = nil
-    waitingDelivery = nil
-    deliveryTimeout = 0
-    if config.useTarget then
-        exports.ox_target:removeZone('drugDeliveryZone')
-    else
-        drugDeliveryZone:remove()
-        lib.hideTextUI()
-    end
+    clearDelivery()
 end
 
 local function setMapBlip(x, y)
