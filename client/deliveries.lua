@@ -159,7 +159,7 @@ local function deliverStuff()
         Wait(500)
         TriggerEvent('animations:client:EmoteCommandStart', {'bumbin'})
         TriggerServerEvent('qb-drugs:server:randomPoliceAlert')
-        if lib.progressCircle({
+        if not lib.progressCircle({
             label = locale('info.delivering_products'),
             duration = 3500,
             position = 'bottom',
@@ -167,20 +167,21 @@ local function deliverStuff()
             canCancel = true,
             disable = { car = true, move = true, combat = true }
         }) then
-            TriggerServerEvent('qb-drugs:server:successDelivery')
-            activeDelivery = nil
-            if config.useTarget then
-                exports.ox_target:removeZone('drugDeliveryZone')
-            else
-                drugDeliveryZone:destroy()
-            end
-        else
             ClearPedTasks(cache.ped)
+            return
         end
-    else
-        TriggerServerEvent('qb-drugs:server:successDelivery')
     end
+    if not activeDelivery then return end
+    TriggerServerEvent('qb-drugs:server:successDelivery')
+    activeDelivery = nil
+    waitingDelivery = nil
     deliveryTimeout = 0
+    if config.useTarget then
+        exports.ox_target:removeZone('drugDeliveryZone')
+    else
+        drugDeliveryZone:remove()
+        lib.hideTextUI()
+    end
 end
 
 local function setMapBlip(x, y)
@@ -348,7 +349,7 @@ RegisterNetEvent('qb-drugs:client:setLocation', function()
         return
     end
     local delivery, remainingTime = lib.callback.await('qb-drugs:server:startDelivery', false)
-    if not delivery then return end
+    if not delivery or activeDelivery then return end
     activeDelivery = delivery
     deliveryTimeout = remainingTime
     deliveryTimer()
@@ -364,10 +365,7 @@ RegisterNetEvent('qb-drugs:client:setLocation', function()
                 {
                     icon = 'fas fa-user-secret',
                     label = locale('info.target_deliver'),
-                    onSelect = function()
-                        deliverStuff()
-                        waitingDelivery = nil
-                    end,
+                    onSelect = deliverStuff,
                     canInteract = function(_, distance)
                         return waitingDelivery and distance <= 2.5
                     end
@@ -387,11 +385,9 @@ RegisterNetEvent('qb-drugs:client:setLocation', function()
                     position = 'left-center'
                 })
                 CreateThread(function()
-                    while inDeliveryZone do
+                    while inDeliveryZone and activeDelivery do
                         if IsControlJustPressed(0, 38) then
                             deliverStuff()
-                            waitingDelivery = nil
-                            break
                         end
                         Wait(0)
                     end
