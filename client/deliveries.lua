@@ -1,19 +1,29 @@
 local config = require 'config.client'
 local sharedConfig = require 'config.shared'
 local currentDealer = nil
-local dealerIsHome = false
 local waitingDelivery = nil
 local activeDelivery = nil
 local deliveryTimeout = 0
-local waitingKeyPress = false
 local dealerZones = {}
+local dealerVisit
 local drugDeliveryZone
+
+local function leaveDealer()
+    if not dealerVisit then return end
+    dealerVisit = nil
+    lib.hideTextUI()
+end
 
 local function removeDealerZones()
     for i = 1, #dealerZones do
-        exports.ox_target:removeZone(dealerZones[i])
+        if config.useTarget then
+            exports.ox_target:removeZone(dealerZones[i])
+        else
+            dealerZones[i]:remove()
+        end
     end
     dealerZones = {}
+    leaveDealer()
 end
 
 local function loadDealers()
@@ -86,41 +96,16 @@ local function playKnockSound()
     end)
 end
 
-local function knockDoorAnim(home)
+local function knockDoorAnim()
     local knockAnimLib = 'timetable@jimmy@doorknock@'
-    local knockAnim = 'knockdoor_idle'
 
-    if home then
-        playKnockSound()
-        Wait(100)
-        lib.playAnim(cache.ped, knockAnimLib, knockAnim, 3.0, 3.0, -1, 1, 0, false, false, false )
-        Wait(3500)
-        lib.playAnim(cache.ped, knockAnimLib, 'exit', 3.0, 3.0, -1, 1, 0, false, false, false)
-        Wait(1000)
-        dealerIsHome = true
-        TriggerEvent('chat:addMessage', {
-            color = { 255, 0, 0 },
-            multiline = true,
-            args = {
-                locale('info.dealer_name', sharedConfig.dealers[currentDealer].name),
-                locale('info.fred_knock_message', QBX.PlayerData.charinfo.firstname)
-            }
-        })
-        lib.showTextUI(locale('info.other_dealers_button'), { position = 'left-center' })
-        AwaitingInput()
-    else
-        playKnockSound()
-        Wait(100)
-        lib.playAnim(cache.ped, knockAnimLib, knockAnim, 3.0, 3.0, -1, 1, 0, false, false, false )
-        Wait(3500)
-        lib.playAnim(cache.ped, knockAnimLib, 'exit', 3.0, 3.0, -1, 1, 0, false, false, false)
-        Wait(1000)
-        exports.qbx_core:Notify(locale('info.no_one_home'), 'error')
-    end
-end
-
-local function knockDealerDoor()
-    knockDoorAnim(isDealerHome())
+    playKnockSound()
+    Wait(100)
+    lib.playAnim(cache.ped, knockAnimLib, 'knockdoor_idle', 3.0, 3.0, -1, 1, 0, false, false, false)
+    Wait(3500)
+    lib.playAnim(cache.ped, knockAnimLib, 'exit', 3.0, 3.0, -1, 1, 0, false, false, false)
+    Wait(1000)
+    ClearPedTasks(cache.ped)
 end
 
 local function requestDelivery()
@@ -197,29 +182,46 @@ local function setMapBlip(x, y)
     exports.qbx_core:Notify(locale('success.route_has_been_set'), 'success');
 end
 
--- PolyZone specific functions
+-- Zone specific functions
 
-function AwaitingInput()
+local function showDealerText(isHome)
+    lib.showTextUI(locale(isHome and 'info.other_dealers_button' or 'info.knock_button'), { position = 'left-center' })
+end
+
+local function visitDealer()
+    local visit = {}
+    local isHome = false
+    dealerVisit = visit
+    showDealerText(isHome)
+
     CreateThread(function()
-        waitingKeyPress = true
-        while waitingKeyPress do
-            if not dealerIsHome then
-                if IsControlPressed(0, 38) then
-                    knockDealerDoor()
-                end
-            elseif dealerIsHome then
-                if IsControlJustPressed(0, 38) then
+        while dealerVisit == visit do
+            if IsControlJustPressed(0, 38) then
+                if isHome then
                     openDealerShop()
-                    waitingKeyPress = false
-                end
-                if IsControlJustPressed(0, 47) then
-                    if waitingDelivery then
-                        waitingKeyPress = false
+                else
+                    knockDoorAnim()
+                    if dealerVisit ~= visit then return end
+                    isHome = isDealerHome()
+                    if isHome then
+                        TriggerEvent('chat:addMessage', {
+                            color = { 255, 0, 0 },
+                            multiline = true,
+                            args = {
+                                locale('info.dealer_name', sharedConfig.dealers[currentDealer].name),
+                                locale('info.fred_knock_message', QBX.PlayerData.charinfo.firstname)
+                            }
+                        })
+                        showDealerText(isHome)
+                    else
+                        exports.qbx_core:Notify(locale('info.no_one_home'), 'error')
                     end
-                    requestDelivery()
-                    dealerIsHome = false
-                    waitingKeyPress = false
                 end
+            elseif isHome and IsControlJustPressed(0, 47) then
+                requestDelivery()
+                if dealerVisit ~= visit then return end
+                isHome = false
+                showDealerText(isHome)
             end
             Wait(0)
         end
@@ -257,38 +259,15 @@ function InitZones()
             })
         end
     else
-        ---@TODO Move to ox_lib Zoning
-
-        --[[ local dealerPoly = {}
-        for k, v in pairs(sharedConfig.dealers) do
-            dealerPoly[#dealerPoly+1] = BoxZone:Create(vector3(v.coords.x, v.coords.y, v.coords.z), 1.5, 1.5, {
-                heading = -20,
-                name='dealer_'..k,
-                debugPoly = false,
-                minZ = v.coords.z - 1,
-                maxZ = v.coords.z + 1,
+        for _, v in pairs(sharedConfig.dealers) do
+            dealerZones[#dealerZones + 1] = lib.zones.box({
+                coords = vec3(v.coords.x, v.coords.y, v.coords.z),
+                size = vec3(1.5, 1.5, 2.0),
+                rotation = v.heading,
+                onEnter = visitDealer,
+                onExit = leaveDealer
             })
         end
-
-        if table.type(dealerPoly) == 'empty' then return end
-
-        dealerCombo = ComboZone:Create(dealerPoly, {name = 'dealerPoly'})
-        dealerCombo:onPlayerInOut(function(isPointInside)
-            if isPointInside then
-                if not dealerIsHome then
-                    lib.showTextUI(locale('info.knock_button'), { position = 'left-center' })
-                    AwaitingInput()
-                elseif dealerIsHome then
-                    lib.showTextUI(locale('info.other_dealers_button'), { position = 'left-center' })
-                    AwaitingInput()
-                end
-            else
-                waitingKeyPress = false
-                lib.hideTextUI()
-            end
-        end) ]]--
-
-        return
     end
 end
 
