@@ -6,8 +6,15 @@ local waitingDelivery = nil
 local activeDelivery = nil
 local deliveryTimeout = 0
 local waitingKeyPress = false
-local dealerCombo = false
+local dealerZones = {}
 local drugDeliveryZone
+
+local function removeDealerZones()
+    for i = 1, #dealerZones do
+        exports.ox_target:removeZone(dealerZones[i])
+    end
+    dealerZones = {}
+end
 
 local function loadDealers()
     sharedConfig.dealers = lib.callback.await('qb-drugs:server:RequestConfig', false)
@@ -18,7 +25,7 @@ AddStateBagChangeHandler('isLoggedIn', ('player:%s'):format(cache.serverId), fun
     if value then
         loadDealers()
     else
-        if not config.useTarget and dealerCombo then dealerCombo:destroy() end
+        removeDealerZones()
     end
 end)
 
@@ -38,9 +45,20 @@ local function getClosestDealer()
     end
 end
 
+local function isDealerHome()
+    getClosestDealer()
+    if not currentDealer then return false end
+    local hours = GetClockHours()
+    local min = sharedConfig.dealers[currentDealer].time.min
+    local max = sharedConfig.dealers[currentDealer].time.max
+    if max < min then return hours <= max or hours >= min end
+    return hours >= min and hours <= max
+end
+
 ---@todo Move to ox_inventory Shop
 local function openDealerShop()
     getClosestDealer()
+    if not currentDealer then return end
     local repItems = {}
     repItems.label = sharedConfig.dealers[currentDealer].name
     repItems.items = {}
@@ -102,25 +120,7 @@ local function knockDoorAnim(home)
 end
 
 local function knockDealerDoor()
-    getClosestDealer()
-    local hours = GetClockHours()
-    local min = sharedConfig.dealers[currentDealer].time.min
-    local max = sharedConfig.dealers[currentDealer].time.max
-    if max < min then
-        if hours <= max then
-            knockDoorAnim(true)
-        elseif hours >= min then
-            knockDoorAnim(true)
-        else
-            knockDoorAnim(false)
-        end
-    else
-        if hours >= min and hours <= max then
-            knockDoorAnim(true)
-        else
-            knockDoorAnim(false)
-        end
-    end
+    knockDoorAnim(isDealerHome())
 end
 
 local function requestDelivery()
@@ -128,6 +128,7 @@ local function requestDelivery()
         getClosestDealer()
         if not currentDealer then return end
 
+        local dealerName = sharedConfig.dealers[currentDealer].name
         waitingDelivery = lib.callback.await('qb-drugs:server:requestDelivery', false, currentDealer)
         if not waitingDelivery then
             return exports.qbx_core:Notify(locale('error.pending_delivery'), 'error')
@@ -136,7 +137,7 @@ local function requestDelivery()
         exports.qbx_core:Notify(locale('info.sending_delivery_email'), 'success')
         SetTimeout(2000, function()
             TriggerServerEvent('qb-phone:server:sendNewMail', {
-                sender = sharedConfig.dealers[currentDealer].name,
+                sender = dealerName,
                 subject = 'Delivery Location',
                 message = locale('info.delivery_info_email', waitingDelivery.amount, exports.ox_inventory:Items()[waitingDelivery.itemData.item].label),
                 button = {
@@ -226,74 +227,33 @@ function AwaitingInput()
 end
 
 function InitZones()
+    removeDealerZones()
+    if not LocalPlayer.state.isLoggedIn then return end
     if config.useTarget then
         for k, v in pairs(sharedConfig.dealers) do
-            ---@todo Move to ox_target
-
-            exports['qb-target']:AddBoxZone('dealer_'..k, vector3(v.coords.x, v.coords.y, v.coords.z), 1.5, 1.5, {
+            dealerZones[#dealerZones + 1] = exports.ox_target:addBoxZone({
                 name = 'dealer_'..k,
-                heading = v.heading,
-                minZ = v.coords.z - 1,
-                maxZ = v.coords.z + 1,
-                debugPoly = false,
-            }, {
+                coords = vec3(v.coords.x, v.coords.y, v.coords.z),
+                size = vec3(1.5, 1.5, 2.0),
+                rotation = v.heading,
                 options = {
                     {
                         icon = 'fas fa-user-secret',
                         label = locale('info.target_request'),
-                        action = function()
-                            requestDelivery()
-                        end,
+                        distance = 1.5,
+                        onSelect = requestDelivery,
                         canInteract = function()
-                            getClosestDealer()
-                            local hours = GetClockHours()
-                            local min = sharedConfig.dealers[currentDealer].time.min
-                            local max = sharedConfig.dealers[currentDealer].time.max
-                            if max < min then
-                                if hours <= max then
-                                    if not waitingDelivery then
-                                        return true
-                                    end
-                                elseif hours >= min then
-                                    if not waitingDelivery then
-                                        return true
-                                    end
-                                end
-                            else
-                                if hours >= min and hours <= max then
-                                    if not waitingDelivery then
-                                        return true
-                                    end
-                                end
-                            end
+                            return not waitingDelivery and isDealerHome()
                         end
                     },
                     {
                         icon = 'fas fa-user-secret',
                         label = locale('info.target_openshop'),
-                        action = function()
-                            openDealerShop()
-                        end,
-                        canInteract = function()
-                            getClosestDealer()
-                            local hours = GetClockHours()
-                            local min = sharedConfig.dealers[currentDealer].time.min
-                            local max = sharedConfig.dealers[currentDealer].time.max
-                            if max < min then
-                                if hours <= max then
-                                    return true
-                                elseif hours >= min then
-                                    return true
-                                end
-                            else
-                                if hours >= min and hours <= max then
-                                    return true
-                                end
-                            end
-                        end
+                        distance = 1.5,
+                        onSelect = openDealerShop,
+                        canInteract = isDealerHome
                     }
-                },
-                distance = 1.5
+                }
             })
         end
     else
@@ -335,9 +295,7 @@ end
 -- Events
 
 RegisterNetEvent('qb-drugs:client:RefreshDealers', function(DealerData)
-    if not config.useTarget and dealerCombo then dealerCombo:destroy() end
     sharedConfig.dealers = DealerData
-    Wait(1000)
     InitZones()
 end)
 
