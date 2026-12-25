@@ -9,14 +9,21 @@ local waitingKeyPress = false
 local dealerCombo = false
 local drugDeliveryZone
 
----@diagnostic disable-next-line: param-type-mismatch
-AddStateBagChangeHandler('isLoggedIn', nil, function(_, _, value)
+local function loadDealers()
+    sharedConfig.dealers = lib.callback.await('qb-drugs:server:RequestConfig', false)
+    InitZones()
+end
+
+AddStateBagChangeHandler('isLoggedIn', ('player:%s'):format(cache.serverId), function(_, _, value)
     if value then
-        sharedConfig.dealers = lib.callback.await('qb-drugs:server:RequestConfig', false)
-        InitZones()
+        loadDealers()
     else
         if not config.useTarget and dealerCombo then dealerCombo:destroy() end
     end
+end)
+
+CreateThread(function()
+    if LocalPlayer.state.isLoggedIn then loadDealers() end
 end)
 
 local function getClosestDealer()
