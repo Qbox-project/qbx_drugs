@@ -33,7 +33,7 @@ lib.callback.register('qb-drugs:server:getDrugOffer', function(source)
     local chosenDrug = availableDrugs[randomDrug]
     local offeredAmount = math.random(1, chosenDrug.amount > 15 and 15 or chosenDrug.amount)
     local basePrice = math.random(config.cornerSellingDrugsPrice[chosenDrug.item].min, config.cornerSellingDrugsPrice[chosenDrug.item].max)
-    local totalPrice = config.scamChance >= math.random(1, 100) and basePrice * offeredAmount or math.random(3, 10) * offeredAmount
+    local totalPrice = config.scamChance >= math.random(1, 100) and math.random(3, 10) * offeredAmount or basePrice * offeredAmount
 
     cornerOffers[source] = {
         item = chosenDrug.item,
